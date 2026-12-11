@@ -1,7 +1,28 @@
 import requests
 import json
+import sqlite3
+from datetime import datetime, timezone
 
+DB_FILE = "pulse.db"
 CONFIG_FILE = "sites.json"
+
+
+def setup_database():
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS checks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            site_name TEXT NOT NULL,
+            url TEXT NOT NULL,
+            status_code INTEGER,
+            response_ms INTEGER,
+            is_up INTEGER NOT NULL,
+            error TEXT,
+            checked_at TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+    conn.close()
 
 
 def load_sites():
@@ -15,9 +36,10 @@ def check_site(site):
     try:
         response = requests.get(url, timeout=10)
         response_ms = int(response.elapsed.total_seconds() * 1000)
-        is_up = response.status_code < 400
+        is_up = 1 if response.status_code < 400 else 0
         return {
-            "name": name,
+            "site_name": name,
+            "url": url,
             "status_code": response.status_code,
             "response_ms": response_ms,
             "is_up": is_up,
@@ -25,22 +47,43 @@ def check_site(site):
         }
     except requests.exceptions.RequestException as e:
         return {
-            "name": name,
+            "site_name": name,
+            "url": url,
             "status_code": None,
             "response_ms": None,
-            "is_up": False,
+            "is_up": 0,
             "error": str(e)[:60],
         }
 
 
+def save_result(result):
+    conn = sqlite3.connect(DB_FILE)
+    conn.execute("""
+        INSERT INTO checks (site_name, url, status_code, response_ms, is_up, error, checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (
+        result["site_name"],
+        result["url"],
+        result["status_code"],
+        result["response_ms"],
+        result["is_up"],
+        result["error"],
+        datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    ))
+    conn.commit()
+    conn.close()
+
+
 def main():
+    setup_database()
     for site in load_sites():
         result = check_site(site)
+        save_result(result)
         if result["is_up"]:
-            print(f"UP   {result['name']:12} {result['status_code']}  {result['response_ms']}ms")
+            print(f"UP   {result['site_name']:12} {result['status_code']}  {result['response_ms']}ms")
         else:
             reason = result["error"] or f"HTTP {result['status_code']}"
-            print(f"DOWN {result['name']:12} {reason}")
+            print(f"DOWN {result['site_name']:12} {reason}")
 
 
 if __name__ == "__main__":
