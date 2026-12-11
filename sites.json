@@ -1,6 +1,6 @@
 {
   "sites": [
-    { "name": "BBC",     "url": "https://www.bbc.co.uk" },
+    { "name": "BBC",     "url": "https://www.BBC.co.UK" },
     { "name": "Github",  "url": "https://Github.com" },
     { "name": "Broken",  "url": "https://this-site-does-not-exist-definatley.com" }
    ]
