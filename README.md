@@ -10,7 +10,7 @@ Built to understand monitoring by building it rather than only configuring it.
 
 ## Why
 
-Monitoring tools are easy to use and hard to reason about. Scheduling, storage, state tracking, alerting, deployment — each is a layer it's possible to depend on for years without ever seeing inside. This is a small version of all of them, built end to end, so none of it stays a black box.
+Monitoring tools are easy to use and hard to reason about. Scheduling, storage, state tracking, alerting, deployment, each is a layer it's possible to depend on for years without ever seeing inside. This is a small version of all of them, built end to end, so none of it stays a black box.
 
 It's deliberately small. The interesting part isn't the feature list, it's the design decisions.
 
@@ -21,14 +21,13 @@ It's deliberately small. The interesting part isn't the feature list, it's the d
 - Checks each configured endpoint and records the HTTP status code and response time
 - Distinguishes between two different kinds of failure: an endpoint that responds badly (4xx/5xx) and one that doesn't respond at all (DNS failure, connection refused, timeout)
 - Persists every check to SQLite with a UTC timestamp, so uptime can be calculated over time rather than just observed in the moment
-- Alerts only on **state transitions** — up to down, down to up — not on every failed check
+- Alerts only on **state transitions**, up to down, down to up, not on every failed check
 - Keeps the list of monitored endpoints in configuration, separate from the code
 
 ---
 
 ## Design decisions
 
-These are the parts worth explaining.
 
 ### Alert on state change, not on state
 
@@ -38,7 +37,7 @@ This is the single most important design choice in the project.
 
 ### The monitor has to be more reliable than what it monitors
 
-The first version crashed whenever an endpoint was genuinely unreachable — the exact situation monitoring exists for. Every check is now wrapped so that a failure is *recorded as a result* rather than ending the process. A monitor that dies silently is worse than no monitor, because you trust it.
+The first version crashed whenever an endpoint was genuinely unreachable, the exact situation monitoring exists for. Every check is now wrapped so that a failure is *recorded as a result* rather than ending the process. A monitor that dies silently is worse than no monitor, because you trust it.
 
 ### Configuration separated from code
 
@@ -50,11 +49,11 @@ All values are passed to SQLite as query parameters rather than formatted into t
 
 ### Timestamps in UTC
 
-Servers sit in different timezones and UK clocks change twice a year — on the night they go back, 1:30am happens twice. Storing UTC keeps every record directly comparable and unambiguous. Conversion to local time belongs at display, not storage.
+Servers sit in different timezones and UK clocks change twice a year, on the night they go back, 1:30am happens twice. Storing UTC keeps every record directly comparable and unambiguous. Conversion to local time belongs at display, not storage.
 
 ### Uptime as an average
 
-Up/down is stored as `1` or `0`, so uptime percentage for any site is `AVG(is_up) * 100` — a single line of SQL rather than application logic.
+Up/down is stored as `1` or `0`, so uptime percentage for any site is `AVG(is_up) * 100`, a single line of SQL rather than application logic.
 
 ---
 
@@ -107,13 +106,12 @@ Being added as the project develops:
 
 ## Known limitations
 
-Stated deliberately — knowing where something is weak matters as much as building it.
 
 - **No retries.** A single failed check marks a site down, when a brief network blip may be the real cause. Production monitoring would require consecutive failures before alerting.
 - **Checks run sequentially.** Fine for a handful of endpoints; a hundred would be slow. Concurrency would be needed to scale.
 - **SQLite suits this scale only.** Many sites with frequent checks would need PostgreSQL.
 - **HTTP status only.** It confirms an endpoint responds, not that the application behind it is functioning correctly.
-- **No authentication on the dashboard** once added.
+- **The dashboard will have no authentication** when it lands. Fine on a private network, not on a public one.
 
 ---
 
