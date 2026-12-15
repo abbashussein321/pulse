@@ -1,3 +1,5 @@
+import time
+import os
 import requests
 import json
 import sqlite3
@@ -74,11 +76,43 @@ def save_result(result):
     conn.close()
 
 
+def get_last_state(name):
+    conn = sqlite3.connect(DB_FILE)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT is_up FROM checks WHERE site_name = ? ORDER BY id DESC LIMIT 1",
+        (name,)
+    )
+    row = cursor.fetchone()
+    conn.close()
+    if row is None:
+        return None
+    return row[0]
+
+
+def send_alert(message):
+    print(f"[ALERT] {message}")
+    webhook_url = os.environ.get("PULSE_WEBHOOK_URL")
+    if not webhook_url:
+        return
+    try:
+        requests.post(webhook_url, json={"content": message}, timeout=10)
+    except requests.exceptions.RequestException as error:
+        print(f"Could not send alert: {error}")
+
+
 def main():
     setup_database()
     for site in load_sites():
         result = check_site(site)
+        previous = get_last_state(result["site_name"])
         save_result(result)
+
+        if previous is not None and previous != result["is_up"]:
+            if result["is_up"] == 1:
+                send_alert(f"RECOVERED: {result['site_name']} is back up")
+            else:
+                send_alert(f"DOWN: {result['site_name']} - {result['error'] or result['status_code']}")
         if result["is_up"]:
             print(f"UP   {result['site_name']:12} {result['status_code']}  {result['response_ms']}ms")
         else:
@@ -86,5 +120,14 @@ def main():
             print(f"DOWN {result['site_name']:12} {reason}")
 
 
+CHECK_INTERVAL = int(os.environ.get("PULSE_INTERVAL", "60"))
+
 if __name__ == "__main__":
-    main()
+    setup_database()
+    print(f"Pulse started. Checking every {CHECK_INTERVAL} seconds. Ctrl+C to stop.")
+    try:
+        while True:
+            main()
+            time.sleep(CHECK_INTERVAL)
+    except KeyboardInterrupt:
+        print("\nPulse stopped.")
