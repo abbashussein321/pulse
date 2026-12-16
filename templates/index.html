@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pulse</title>
+<meta http-equiv="refresh" content="30">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 40px; background: #f6f7f9; color: #1a1a1a; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  p.sub { color: #666; margin-top: 0; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; max-width: 760px; background: #fff; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e3e5e8; font-size: 14px; }
+  th { background: #f0f1f3; font-weight: 600; }
+  .up { color: #0a7d32; font-weight: 600; }
+  .down { color: #c0271a; font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Pulse</h1>
+<p class="sub">Refreshes every 30 seconds</p>
+<table>
+  <tr>
+    <th>Site</th><th>Status</th><th>Code</th><th>Response</th><th>Uptime</th><th>Last checked (UTC)</th>
+  </tr>
+  {% for site in sites %}
+  <tr>
+    <td>{{ site.name }}</td>
+    <td class="{{ 'up' if site.is_up else 'down' }}">{{ 'UP' if site.is_up else 'DOWN' }}</td>
+    <td>{{ site.status_code or '-' }}</td>
+    <td>{{ site.response_time or '-' }}</td>
+    <td>{{ site.uptime }}%</td>
+    <td>{{ site.checked_at }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</body>
+</html>
