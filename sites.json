@@ -2,6 +2,7 @@
   "sites": [
     { "name": "BBC",     "url": "https://www.BBC.co.UK" },
     { "name": "Github",  "url": "https://Github.com" },
-    { "name": "Broken",  "url": "https://this-site-does-not-exist-definatley.com" }
+    { "name": "Broken",  "url": "https://this-site-does-not-exist-at-all.com" },
+    { "name": "Instagram", "url": "https://instagram.com" }
    ]
 }
