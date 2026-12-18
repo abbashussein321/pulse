@@ -1,0 +1,44 @@
+services:
+  pulse:
+    build: .
+    command: python3 check.py
+    environment:
+      - PULSE_INTERVAL=60
+      - PULSE_DB=/app/data/pulse.db
+      - PULSE_WEBHOOK_URL=${PULSE_WEBHOOK_URL:-}
+    volumes:
+      - pulse-data:/app/data
+    restart: unless-stopped
+
+  web:
+    build: .
+    command: python3 app.py
+    environment:
+      - PULSE_DB=/app/data/pulse.db
+    ports:
+      - "5000:5000"
+    volumes:
+      - pulse-data:/app/data
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+    restart: unless-stopped
+
+volumes:
+  pulse-data:
+  grafana-data:

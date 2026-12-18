@@ -1,0 +1,7 @@
+.GIT
+.git
+.venv
+__pycache__
+*.pyc
+pulse.db
+.env

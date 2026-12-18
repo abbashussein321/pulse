@@ -5,7 +5,7 @@ import json
 import sqlite3
 from datetime import datetime, timezone
 
-DB_FILE = "pulse.db"
+DB_FILE = os.environ.get("PULSE_DB", "pulse.db")
 CONFIG_FILE = "sites.json"
 
 

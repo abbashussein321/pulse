@@ -1,8 +1,9 @@
+import os
 import sqlite3
 from flask import Flask, render_template
 from prometheus_client import Gauge, generate_latest, CONTENT_TYPE_LATEST
 
-DB_FILE = "pulse.db"
+DB_FILE = os.environ.get("PULSE_DB", "pulse.db")
 
 app = Flask(__name__)
 
