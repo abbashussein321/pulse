@@ -8,7 +8,7 @@ DB_FILE = os.environ.get("PULSE_DB", "pulse.db")
 app = Flask(__name__)
 
 site_up = Gauge("pulse_site_up", "1 if the site is up, 0 if down", ["site"])
-site_response = Gauge("pulse_response_seconds", "Last response time", ["site"])
+site_response = Gauge("pulse_response_seconds", "Last response time in seconds", ["site"])
 
 
 def get_current_status():
@@ -47,7 +47,7 @@ def metrics():
     for site in get_current_status():
         site_up.labels(site=site["name"]).set(site["is_up"])
         if site["response_time"] is not None:
-            site_response.labels(site=site["name"]).set(site["response_time"])
+            site_response.labels(site=site["name"]).set(site["response_time"] / 1000)
     return generate_latest(), 200, {"Content-Type": CONTENT_TYPE_LATEST}
 
 
