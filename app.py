@@ -41,6 +41,7 @@ def get_current_status():
 def index():
     return render_template("index.html", sites=get_current_status())
 
+
 @app.route("/metrics")
 def metrics():
     for site in get_current_status():
