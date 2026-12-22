@@ -1,98 +1,98 @@
 # Pulse
 
-A lightweight uptime and availability monitor. Checks a configurable list of endpoints on a schedule, records every result with a timestamp, and alerts on state changes rather than on every failure.
+A small uptime monitor. It checks a list of websites on a loop, saves every result with a timestamp, and messages me when something changes state.
 
-Built to understand monitoring by building it rather than only configuring it.
+This is a learning project. I work in a NOC and wanted to understand the tools I rely on by building small versions of them.
 
-It runs three ways: directly on Linux, as a Docker Compose stack alongside Prometheus and Grafana, or deployed onto Kubernetes.
+It runs three ways: straight on Linux, as a Docker Compose stack with Prometheus and Grafana, or on Kubernetes.
 
 ---
 
 ## Why
 
-Monitoring tools are easy to use and hard to reason about. Scheduling, storage, state tracking, alerting, deployment, each is a layer it's possible to depend on for years without ever seeing inside. This is a small version of all of them, built end to end, so none of it stays a black box.
+Monitoring tools are easy to use and hard to understand. Scheduling, storage, state tracking, alerting, deployment. Each one is a layer you can use for years without ever seeing inside it. This is a small version of all of them, built end to end, so none of it stays a black box for me.
 
-It's deliberately small. The interesting part isn't the feature list, it's the design decisions.
+It's small on purpose. The interesting part isn't the feature list, it's the decisions.
 
 ---
 
 ## What it does
 
-- Checks each configured endpoint and records the HTTP status code and response time
-- Distinguishes between two different kinds of failure: an endpoint that responds badly (4xx/5xx) and one that doesn't respond at all (DNS failure, connection refused, timeout)
-- Persists every check to SQLite with a UTC timestamp, so uptime can be calculated over time rather than just observed in the moment
-- Alerts only on **state transitions**, up to down, down to up, not on every failed check
-- Keeps the list of monitored endpoints in configuration, separate from the code
-- Serves a dashboard showing current status and 24-hour uptime
-- Exposes a Prometheus metrics endpoint, scraped and graphed in Grafana
+- Checks each site and records the status code and how long it took
+- Tells the difference between a site that answers badly (4xx/5xx) and one that doesn't answer at all (DNS failure, connection refused, timeout)
+- Saves every check to SQLite with a UTC timestamp, so uptime can be worked out over time instead of just seen in the moment
+- Only alerts when a site **changes state**, up to down or down to up, not on every failed check
+- Keeps the list of sites in a config file, separate from the code
+- Serves a dashboard with current status and 24 hour uptime
+- Has a `/metrics` page that Prometheus scrapes, and Grafana graphs
 
-There are two processes. `check.py` runs the checking loop and writes to the database. `app.py` serves the dashboard and reads from it. They share nothing except the database file, which is why they can be scaled and deployed separately.
+There are two processes. `check.py` does the checking and writes to the database. `app.py` serves the dashboard and reads from it. They don't talk to each other, they just share the database file.
 
 ---
 
-## Design decisions
+## Decisions I made
 
 ### Alert on state change, not on state
 
-A monitor that alerts every five minutes during an outage gets muted within the hour, and then it catches nothing. Pulse notifies when a site changes state and stays quiet while the state is unchanged. One message when it breaks, one when it recovers.
+A monitor that messages you every five minutes during an outage gets muted within the hour, and then it catches nothing. Pulse only sends something when a site changes state. One message when it breaks, one when it comes back.
 
-This is the single most important design choice in the project.
+This is the most important decision in the whole project.
 
-### The monitor has to be more reliable than what it monitors
+### The monitor has to be more reliable than the thing it's monitoring
 
-The first version crashed whenever an endpoint was genuinely unreachable, the exact situation monitoring exists for. Every check is now wrapped so that a failure is *recorded as a result* rather than ending the process. A monitor that dies silently is worse than no monitor, because you trust it.
+My first version crashed whenever a site was properly unreachable, which is the exact thing monitoring is for. Now every check is wrapped so a failure gets *recorded as a result* instead of stopping the whole thing. A monitor that dies quietly is worse than no monitor, because you still trust it.
 
-### Configuration separated from code
+### Config kept out of the code
 
-Monitored endpoints live in `sites.json`. Adding or removing a site needs no code change, no review and no redeployment.
+The sites live in `sites.json`. Adding or removing one doesn't mean touching the code or redeploying anything.
 
-### Parameterised SQL throughout
+### Values passed to SQL as parameters
 
-All values are passed to SQLite as query parameters rather than formatted into the SQL string, so input can never be executed as a command.
+Nothing gets formatted into the SQL string. Everything is passed as a parameter, so input can't be run as a command.
 
-### Timestamps in UTC
+### Everything stored in UTC
 
-Servers sit in different timezones and UK clocks change twice a year, on the night they go back, 1:30am happens twice. Storing UTC keeps every record directly comparable and unambiguous. Conversion to local time belongs at display, not storage.
+Servers sit in different timezones and UK clocks change twice a year. On the night they go back, 1:30am happens twice. Storing UTC means every record can be compared properly. Converting to local time is a display thing, not a storage thing.
 
 ### Uptime as an average
 
-Up/down is stored as `1` or `0`, so uptime percentage for any site is `AVG(is_up) * 100`, a single line of SQL rather than application logic.
+Up or down is stored as `1` or `0`, so uptime for any site is just `AVG(is_up) * 100`. One line of SQL instead of working it out in Python.
 
-### Metrics get pulled, not pushed
+### Prometheus pulls, the app doesn't push
 
-The app exposes `/metrics` and does nothing else with it. Prometheus decides when to come and scrape. That means the app never needs to know where its metrics end up, and the monitoring backend can be swapped without touching application code.
+The app puts its numbers on `/metrics` and that's it. Prometheus decides when to come and read them. So the app never needs to know where its metrics are going, and I could swap Prometheus out without changing any code.
 
-### Nothing secret in the repository
+### No secrets in the repo
 
-The alert webhook comes from an environment variable. The same image runs everywhere and gets different configuration injected at runtime, so there's no credential anywhere in version control and no separate build per environment.
+The alert webhook comes from an environment variable. Same image runs everywhere and gets its config at runtime, so there's nothing in Git that shouldn't be there.
 
-### The database has to outlive the container
+### The database has to survive the container
 
-Anything written inside a container goes when the container does. Under Compose the database sits on a named volume, under Kubernetes on a PersistentVolumeClaim. A pod can be deleted and replaced without losing any history, which I tested by deleting one.
+Anything written inside a container disappears when the container does. So the database sits on a named volume under Compose, and a PersistentVolumeClaim under Kubernetes. I tested it by deleting a pod. The data was still there.
 
 ---
 
 ## Stack
 
-| Layer | Technology |
+| Layer | What I used |
 |---|---|
 | Language | Python 3 |
 | Web | Flask, Jinja2 |
-| Storage | SQLite |
-| Configuration | JSON, environment variables |
-| Metrics | Prometheus (`prometheus_client`) |
-| Dashboards | Grafana |
+| Database | SQLite |
+| Config | JSON, environment variables |
+| Metrics | Prometheus |
+| Graphs | Grafana |
 | Containers | Docker, Docker Compose |
 | CI | GitHub Actions |
 | Infrastructure as code | Terraform |
 | Orchestration | Kubernetes (k3s) |
-| Platform | Ubuntu Server |
+| OS | Ubuntu Server |
 
 ---
 
 ## Running it
 
-### Directly
+### Straight on Linux
 
 ```bash
 git clone https://github.com/abbashussein321/pulse.git
@@ -101,23 +101,23 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
 python3 check.py     # the checking loop
-python3 app.py       # the dashboard, on port 5000
+python3 app.py       # the dashboard, port 5000
 ```
 
-### With Docker Compose
+### Docker Compose
 
-Brings up the app, Prometheus and Grafana together.
+Starts the app, Prometheus and Grafana together.
 
 ```bash
 docker compose up -d
 docker compose ps
 ```
 
-Dashboard on port 5000, metrics on 5000/metrics, Prometheus on 9090, Grafana on 3000.
+Dashboard on 5000, metrics on 5000/metrics, Prometheus on 9090, Grafana on 3000.
 
-### On Kubernetes
+### Kubernetes
 
-The image is built locally rather than pulled, and k3s uses containerd rather than Docker, so it has to be imported across first. This catches people out, including me.
+The image is built locally, and k3s uses containerd instead of Docker, so it has to be imported across first. This caught me out.
 
 ```bash
 docker build -t pulse:latest .
@@ -128,7 +128,7 @@ kubectl apply -f k8s/pulse.yaml
 kubectl get pods
 ```
 
-Dashboard on port 30050 via NodePort. Rebuilding the image means repeating the save and import, otherwise k3s keeps running the old one.
+Dashboard on port 30050. If you rebuild the image you have to do the save and import again, or k3s just keeps running the old one.
 
 ### Terraform
 
@@ -139,9 +139,9 @@ terraform plan
 terraform apply
 ```
 
-### Configuration
+### Config
 
-`sites.json` controls what gets monitored:
+`sites.json` is what gets monitored:
 
 ```json
 {
@@ -151,41 +151,41 @@ terraform apply
 }
 ```
 
-`PULSE_DB` sets the database path. `PYTHONUNBUFFERED=1` is set in the containers so logs actually appear, which is explained below.
+`PULSE_DB` sets where the database lives. `PYTHONUNBUFFERED=1` is set in the containers so the logs actually show up, which is explained below.
 
 ---
 
 ## Things that caught me out
 
-Worth writing down, because none of them produced a useful error message.
+Writing these down because none of them gave me a useful error.
 
-**An if/else indented four spaces instead of eight.** It sat outside the loop instead of inside it, so the whole thing ran once, against the last site only. Python was completely happy with it. No error, no warning, just quietly wrong results.
+**An if/else indented four spaces instead of eight.** It ended up outside the loop instead of inside it, so the whole thing ran once, on the last site only. Python didn't complain at all. No error, no warning, just wrong results.
 
-**A config file named `.yaml` while the mount in the compose file said `.yml`.** Docker silently creates a directory when a bind mount path doesn't exist, so Prometheus crash-looped on what it thought was its config, which meant Grafana couldn't resolve it, which surfaced as a DNS error four layers away from the actual typo.
+**A config file called `.yaml` when the compose file said `.yml`.** Docker quietly makes a directory when a bind mount path doesn't exist, so Prometheus kept crashing on what it thought was its config. Grafana then couldn't find Prometheus, so what I actually saw was a DNS error, nowhere near the real problem.
 
-**A container that was running, ready, zero restarts, and logging absolutely nothing.** Python buffers stdout when it isn't attached to a terminal, so the output was sitting in memory. Every health signal said fine. `PYTHONUNBUFFERED=1` fixed it. Healthy but silent turns out to be its own kind of broken.
-
----
-
-## Built so far
-
-Endpoint checking with status codes and response times, SQLite persistence, state-change alerting, a continuous scheduling loop, the Flask dashboard, Prometheus metrics with Grafana dashboards, Docker and Compose, a GitHub Actions pipeline that lints and builds on every push, Terraform for the container infrastructure, and the Kubernetes deployment with Deployments, a Service and a PersistentVolumeClaim.
-
-Next up: a consecutive-failure threshold before alerting, concurrent checks, authentication on the dashboard, and resource requests and limits on the Kubernetes pods.
+**A container that was running, ready, no restarts, and logging nothing at all.** Python holds onto its output when it isn't writing to a terminal, so everything was sat in memory. Every health check said it was fine. `PYTHONUNBUFFERED=1` sorted it. Turns out healthy and silent is its own kind of broken.
 
 ---
 
-## Known limitations
+## What's in it so far
 
-Deliberate rather than overlooked.
+Site checking with status codes and response times, SQLite storage, alerts on state change, a loop with a set interval, the Flask dashboard, Prometheus metrics and Grafana graphs, Docker and Compose, a GitHub Actions pipeline that lints and builds on every push, Terraform for the container setup, and the Kubernetes deployment with two Deployments, a Service and a PersistentVolumeClaim.
 
-- **No retries.** A single failed check marks a site down, when a brief network blip may be the real cause. Production monitoring would want consecutive failures before alerting.
-- **Checks run sequentially.** Fine for a handful of endpoints, slow for a hundred. Concurrency would be needed to scale.
-- **SQLite suits this scale only.** Many sites checked frequently would want PostgreSQL, and two services sharing one SQLite file would not survive being split across machines.
-- **HTTP status only.** It confirms an endpoint responds, not that the application behind it is working correctly.
-- **The dashboard has no authentication.** Fine on a private network, not on a public one.
-- **The Kubernetes setup is single-node.** The PersistentVolumeClaim is `ReadWriteOnce`, which means one node at a time, so both Deployments have to land on the same node. A real cluster would need `ReadWriteMany` storage or the database moved out of the pod entirely.
-- **No resource requests or limits set**, so the pods run as BestEffort and would be first to be evicted if the node ran short of memory.
+Still to do: wait for a few failures in a row before alerting, run the checks at the same time instead of one after another, put a login on the dashboard, and set resource limits on the pods.
+
+---
+
+## What's wrong with it
+
+I know about these.
+
+- **No retries.** One failed check marks a site down, when it might just be a blip. Proper monitoring would wait for a few in a row.
+- **Checks run one after another.** Fine for a handful of sites, slow for a hundred.
+- **SQLite only suits this size.** Lots of sites checked often would need Postgres, and two services sharing one SQLite file wouldn't work across separate machines.
+- **It only checks the HTTP status.** It tells you the site answered, not that the app behind it is actually working.
+- **No login on the dashboard.** Fine on my own network, not fine anywhere public.
+- **The Kubernetes setup is one node.** The volume is `ReadWriteOnce`, which means one node at a time, so both Deployments have to end up on the same node. A real cluster would need `ReadWriteMany`, or the database moved out of the pod.
+- **No resource limits on the pods**, so they're BestEffort and would be the first things killed if the node ran low on memory.
 
 ---
 
